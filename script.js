@@ -1,0 +1,41 @@
+let allQuestions=[], activeQuestions=[], currentIndex=0, answers={}, checked={};
+const $=id=>document.getElementById(id);
+const STORAGE_WRONG='subject1_wrong_ids_v1';
+const STORAGE_PROGRESS='subject1_coverage_progress_v1';
+
+function shuffleArray(arr){const a=arr.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a;}
+function getWrongIds(){try{return JSON.parse(localStorage.getItem(STORAGE_WRONG)||'[]')}catch{return []}}
+function setWrongIds(ids){localStorage.setItem(STORAGE_WRONG,JSON.stringify([...new Set(ids)])); updateHome();}
+function getProgress(){try{return JSON.parse(localStorage.getItem(STORAGE_PROGRESS)||'{}')}catch{return {}}}
+function setProgress(p){localStorage.setItem(STORAGE_PROGRESS,JSON.stringify(p)); updateHome();}
+function keyForType(type){return type==='wrong'?'all':type;}
+function filterByType(type){let qs=allQuestions.slice(); if(type==='single')qs=qs.filter(q=>q.type==='single'); if(type==='multi')qs=qs.filter(q=>q.type==='multi'); if(type==='wrong'){const s=new Set(getWrongIds()); qs=qs.filter(q=>s.has(q.id));} return qs;}
+function typeLabel(t){return t==='single'?'单选题':t==='multi'?'多选题':t==='wrong'?'错题集':'全部题目'}
+function answerToText(q, letters){return letters.split('').map(l=>`${l}. ${(q.options.find(o=>o.label===l)||{}).text||''}`).join('；')}
+function normalize(arr){return [...new Set(arr)].sort().join('')}
+
+async function loadQuestions(){try{const res=await fetch('questions.json?v=subject1-20260610'); if(!res.ok)throw new Error(res.status); allQuestions=await res.json(); $('loadStatus').textContent=`题库已加载：${allQuestions.length}题（单选 ${allQuestions.filter(q=>q.type==='single').length}，多选 ${allQuestions.filter(q=>q.type==='multi').length}）`; updateHome();}catch(e){$('loadStatus').textContent='题库加载失败：请确认 questions.json 与 index.html 在同一目录，并通过 GitHub Pages 或本地服务器访问。';}}
+
+function updateHome(){const wrong=getWrongIds().length; $('wrongBtn').textContent=`错题集（${wrong}）`; const type=$('typeSelect').value; const qs=filterByType(type==='wrong'?'all':type); const key=keyForType(type); const prog=getProgress()[key]||[]; const used=prog.filter(id=>qs.some(q=>q.id===id)).length; $('progressInfo').innerHTML=`当前模式：${typeLabel(type)}。覆盖进度：${used}/${qs.length}。错题集：${wrong}题。<br>说明：每轮未覆盖完前，新测验不会重复抽到本轮已出现过的题；覆盖完后自动开启下一轮。错题集保存在本浏览器，可导出备份。`;}
+
+function selectQuestions(type,count){let pool=filterByType(type); if(!pool.length) return [];
+  if(type==='wrong') return shuffleArray(pool).slice(0,Math.min(count,pool.length));
+  const key=keyForType(type); const prog=getProgress(); const used=new Set((prog[key]||[]).filter(id=>pool.some(q=>q.id===id)));
+  let remaining=pool.filter(q=>!used.has(q.id));
+  if(remaining.length===0){prog[key]=[]; setProgress(prog); remaining=pool.slice();}
+  const take=Math.min(count,remaining.length); if(take<count) alert(`本轮只剩 ${take} 题未覆盖，本次将只出 ${take} 题。做完后会进入下一轮。`);
+  const chosen=shuffleArray(remaining).slice(0,take); prog[key]=[...(prog[key]||[]),...chosen.map(q=>q.id)]; setProgress(prog); return chosen;
+}
+
+function startQuiz(typeOverride=null){const type=typeOverride||$('typeSelect').value; const count=Math.max(1,parseInt($('countInput').value||'20',10)); activeQuestions=selectQuestions(type,count); if(!activeQuestions.length){alert(type==='wrong'?'错题集为空。':'没有可用题目。');return;} currentIndex=0; answers={}; checked={}; $('home').classList.add('hidden'); $('result').classList.add('hidden'); $('quiz').classList.remove('hidden'); renderQuestion();}
+function renderQuestion(){const q=activeQuestions[currentIndex]; $('quizMeta').innerHTML=`第 ${currentIndex+1}/${activeQuestions.length} 题 <span class="pill">${q.type==='multi'?'多选':'单选'}</span>`; const selected=answers[q.id]||''; const inputType=q.type==='multi'?'checkbox':'radio'; let html=`<div class="qtitle"><span class="badge">${q.source||''}</span>${q.question}</div>`; html += q.options.map(o=>`<label class="option"><input type="${inputType}" name="opt" value="${o.label}" ${selected.includes(o.label)?'checked':''}> <strong>${o.label}.</strong> <span>${o.text}</span></label>`).join(''); html+=`<div id="feedback"></div>`; $('questionBox').innerHTML=html; document.querySelectorAll('input[name="opt"]').forEach(el=>el.addEventListener('change',()=>{let vals=[...document.querySelectorAll('input[name="opt"]:checked')].map(x=>x.value); if(q.type==='single'&&vals.length>1) vals=[vals.pop()]; answers[q.id]=normalize(vals); if($('instantCheck').checked) checkCurrent();})); if(checked[q.id]) showFeedback(q); $('prevBtn').disabled=currentIndex===0; $('nextBtn').disabled=currentIndex===activeQuestions.length-1;}
+function checkCurrent(){const q=activeQuestions[currentIndex]; checked[q.id]=true; showFeedback(q);}
+function showFeedback(q){const user=answers[q.id]||''; const ok=normalize(user)===normalize(q.answer); $('feedback').className=`feedback ${ok?'ok':'bad'}`; $('feedback').innerHTML= ok ? `回答正确。` : `回答错误。你的答案：${user||'未作答'}；正确答案：${q.answer}<br>${answerToText(q,q.answer)}`;}
+function finishQuiz(){const wrong=[]; activeQuestions.forEach(q=>{const user=answers[q.id]||''; if(normalize(user)!==normalize(q.answer)) wrong.push(q.id);}); setWrongIds([...getWrongIds(),...wrong]); const correct=activeQuestions.length-wrong.length; $('quiz').classList.add('hidden'); $('result').classList.remove('hidden'); $('scoreBox').innerHTML=`<p class="qtitle">得分：${correct}/${activeQuestions.length}</p><p>本次错题/未作答：${wrong.length} 题，已自动加入错题集。</p>`; renderReview(wrong); $('retryWrongBtn').disabled=wrong.length===0;}
+function renderReview(wrongIds){const wrongSet=new Set(wrongIds); $('reviewBox').innerHTML=activeQuestions.map((q,i)=>{const user=answers[q.id]||''; const ok=!wrongSet.has(q.id); return `<div class="reviewItem"><b>${i+1}. ${q.question}</b><br><span class="answer ${ok?'ok':'bad'}">${ok?'正确':'错误'}</span> 你的答案：${user||'未作答'}；正确答案：${q.answer}<br><span class="small">${answerToText(q,q.answer)}</span>${q.explanation?`<p class="small">解析：${q.explanation}</p>`:''}</div>`}).join('');}
+
+$('startBtn').onclick=()=>startQuiz(); $('wrongBtn').onclick=()=>{$('typeSelect').value='wrong'; updateHome(); startQuiz('wrong')}; $('clearWrongBtn').onclick=()=>{if(confirm('确定清空错题集吗？')) setWrongIds([])}; $('resetProgressBtn').onclick=()=>{const type=$('typeSelect').value==='wrong'?'all':$('typeSelect').value; if(confirm(`确定重置“${typeLabel(type)}”覆盖进度吗？`)){const p=getProgress(); p[keyForType(type)]=[]; setProgress(p);}};
+$('exportWrongBtn').onclick=()=>{const ids=getWrongIds(); const blob=new Blob([JSON.stringify({app:'科目一理论综合在线测试',version:1,exportedAt:new Date().toISOString(),wrongIds:ids},null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`subject1_wrongset_${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(a.href);};
+$('importWrongInput').onchange=e=>{const file=e.target.files[0]; if(!file)return; const r=new FileReader(); r.onload=()=>{try{const data=JSON.parse(r.result); const ids=data.wrongIds||data.ids||[]; const valid=new Set(allQuestions.map(q=>q.id)); setWrongIds([...getWrongIds(),...ids.filter(id=>valid.has(id))]); alert('导入完成。');}catch{alert('导入失败：文件格式不正确。')}}; r.readAsText(file); e.target.value='';};
+$('backBtn').onclick=()=>{if(confirm('确定返回？当前作答不会保存为成绩。')){$('quiz').classList.add('hidden');$('home').classList.remove('hidden');updateHome();}}; $('prevBtn').onclick=()=>{if(currentIndex>0){currentIndex--;renderQuestion();}}; $('nextBtn').onclick=()=>{if(currentIndex<activeQuestions.length-1){currentIndex++;renderQuestion();}}; $('checkBtn').onclick=checkCurrent; $('finishBtn').onclick=finishQuiz; $('homeBtn').onclick=()=>{$('result').classList.add('hidden');$('home').classList.remove('hidden');updateHome();}; $('retryWrongBtn').onclick=()=>{const wrongIds=activeQuestions.filter(q=>normalize(answers[q.id]||'')!==normalize(q.answer)).map(q=>q.id); const s=new Set(wrongIds); activeQuestions=shuffleArray(allQuestions.filter(q=>s.has(q.id))); currentIndex=0; answers={}; checked={}; $('result').classList.add('hidden'); $('quiz').classList.remove('hidden'); renderQuestion();}; $('typeSelect').onchange=updateHome;
+loadQuestions();

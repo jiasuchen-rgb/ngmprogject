@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>科目一：理论综合 在线测试</title><link rel="stylesheet" href="style.css"></head>
+<body><main class="app">
+<section id="home" class="card">
+<h1>科目一：理论综合 在线测试</h1>
+<p class="muted">题目随机，选项固定；支持不重复覆盖、错题集永久保存、导入导出。</p>
+<div id="loadStatus" class="status">题库加载中…</div>
+<div class="grid">
+<label>题型<select id="typeSelect"><option value="all">全部题目</option><option value="single">单选题</option><option value="multi">多选题</option><option value="wrong">错题集</option></select></label>
+<label>每次题数<input id="countInput" type="number" min="1" value="20"></label>
+<label class="check"><input id="instantCheck" type="checkbox"> 每题即时判题</label>
+</div>
+<div class="actions"><button id="startBtn">开始测试</button><button id="wrongBtn" class="secondary">错题集（0）</button><button id="clearWrongBtn" class="secondary danger">清空错题</button></div>
+<div class="actions"><button id="resetProgressBtn" class="secondary">重置覆盖进度</button><button id="exportWrongBtn" class="secondary">导出错题</button><label class="uploadBtn secondary">导入错题<input id="importWrongInput" type="file" accept=".json,application/json" hidden></label></div>
+<div class="small" id="progressInfo"></div>
+</section>
+<section id="quiz" class="card hidden"><div class="topbar"><div id="quizMeta"></div><button id="backBtn" class="secondary">返回主界面</button></div><div id="questionBox"></div><div class="nav"><button id="prevBtn" class="secondary">上一题</button><button id="checkBtn" class="secondary">提交本题</button><button id="nextBtn" class="secondary">下一题</button><button id="finishBtn">交卷</button></div></section>
+<section id="result" class="card hidden"><h2>测试结果</h2><div id="scoreBox"></div><div class="actions"><button id="retryWrongBtn" class="secondary">练习本次错题</button><button id="homeBtn">回到主界面</button></div><div id="reviewBox"></div></section>
+</main><script src="script.js?v=subject1-20260610"></script></body></html>
